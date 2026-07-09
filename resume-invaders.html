@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>YOSSEF.EXE — Resume Invaders</title>
+<style>
+  :root { --green: #33ff33; --dim: #1a8f1a; --bg: #050805; }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { height: 100%; background: var(--bg); overflow: hidden; }
+  body {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    font-family: "Courier New", Courier, monospace; color: var(--green);
+  }
+  #crt {
+    position: relative; padding: 12px 20px; border: 2px solid var(--dim); border-radius: 12px;
+    background: radial-gradient(ellipse at center, #0a140a 0%, #050805 85%);
+    box-shadow: 0 0 40px rgba(51,255,51,.15), inset 0 0 60px rgba(0,0,0,.7);
+  }
+  #crt::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none; border-radius: 12px;
+    background: repeating-linear-gradient(0deg, rgba(0,0,0,.22) 0px, rgba(0,0,0,.22) 1px, transparent 2px, transparent 4px);
+    animation: flicker 4s infinite;
+  }
+  @keyframes flicker { 0%,100%{opacity:1} 92%{opacity:1} 93%{opacity:.82} 94%{opacity:1} 97%{opacity:.9} 98%{opacity:1} }
+  pre {
+    font-size: 16px; line-height: 1.05; letter-spacing: 0;
+    text-shadow: 0 0 6px rgba(51,255,51,.7);
+    user-select: none; white-space: pre;
+  }
+  #console {
+    margin-top: 10px; padding: 6px 10px;
+    width: 90ch; height: calc(1.3em * 3 + 12px); font-size: 16px; line-height: 1.3;
+    color: var(--green); text-shadow: 0 0 6px rgba(51,255,51,.7);
+    white-space: pre-wrap; overflow-wrap: anywhere; overflow: hidden;
+    border-top: 1px solid var(--dim);
+  }
+  #hint { margin-top: 8px; font-size: 12px; color: var(--dim); text-align: center; }
+  a { color: var(--green); }
+  @media (max-width: 1100px) { pre { font-size: 12px; } #console { font-size: 12px; } }
+  @media (max-width: 800px)  { pre { font-size: 8px; }  #console { font-size: 8px; } }
+</style>
+</head>
+<body>
+<div id="crt">
+  <pre id="screen"></pre>
+  <div id="console"></div>
+</div>
+<div id="hint">← → / A D move &nbsp;·&nbsp; SPACE shoot &nbsp;·&nbsp; ENTER start/restart &nbsp;·&nbsp; tap left/right/middle on touch</div>
+
+<script>
+(() => {
+  const COLS = 90, ROWS = 32;
+  const screenEl = document.getElementById("screen");
+  const consoleEl = document.getElementById("console");
+
+  const WAVES = [
+    {
+      title: "WAVE 1 // TECH STACK",
+      words: [
+        { w: "PHP",       fact: "10+ years of PHP, from bank fintech tools to full-stack freelance builds." },
+        { w: "LARAVEL",   fact: "Ships web tools on the TALL/BALL stack: Tailwind, Alpine, Laravel, Livewire." },
+        { w: "TAILWIND",  fact: "Tailwind CSS and Alpine.js for clean, fast front ends." },
+        { w: "SQL",       fact: "SQL, MySQL and Oracle DB. Built reconciliation systems on bank data." },
+        { w: "n8n",       fact: "n8n workflows that erased 90% of manual lead processing time." },
+        { w: "AI-AGENTS", fact: "Slack AI agents that cut internal QC turnaround by 50%." },
+        { w: "REST-API",  fact: "Integrated Anymailfinder, Instantly.ai and Attio into one pipeline via API." },
+        { w: "APIFY",     fact: "Apify scraping pipelines saving roughly 15 hours of manual work per week." },
+        { w: "SELENIUM",  fact: "Launched internal QC automation with Selenium back in the bank days." },
+      ],
+    },
+    {
+      title: "WAVE 2 // WORK EXPERIENCE",
+      words: [
+        { w: "MAJORMAJOR", fact: "Automation & Ops Coordinator at MajorMajor Digital Marketing, 2024-present." },
+        { w: "INHOUSEO",   fact: "Workflow Automation Developer. Founder's reference calls him a 'genuine MVP'." },
+        { w: "WINDSEEKER", fact: "Automation Specialist: audited and automated an entire lead gen pipeline." },
+        { w: "SUN-LIFE",   fact: "9 years at Sun Life: advisor to Unit Manager leading a team of 11." },
+        { w: "MAKATI-BANK",fact: "Associate System Engineer: fintech tools, SMS systems, reconciliation." },
+        { w: "FREELANCE",  fact: "Independent full-stack launches, concept to deployment on Laravel Forge." },
+      ],
+    },
+    {
+      title: "WAVE 3 // ACHIEVEMENTS",
+      words: [
+        { w: "MDRT-2018",  fact: "Million Dollar Round Table qualifier, 2018." },
+        { w: "QC+50%",     fact: "AI-driven QC process: turnaround time improved by 50%." },
+        { w: "LEADGEN-90%",fact: "Lead generation automated from sourcing to CRM: 90% less manual time." },
+        { w: "TEAM-OF-11", fact: "Recruited, trained and coached 11 financial advisors to active production." },
+        { w: "10+YEARS",   fact: "A decade across software, fintech, sales and operations." },
+      ],
+    },
+  ];
+
+  let state, keys = {}, factTimer = null;
+
+  function newInvaders(waveIdx) {
+    const words = WAVES[waveIdx].words;
+    const inv = [];
+    let x = 3, y = 3, rowH = 2;
+    const gap = 3;
+    for (const item of words) {
+      if (x + item.w.length + 1 >= COLS - 3) { x = 3; y += rowH; }
+      inv.push({ word: item.w, fact: item.fact, x, y, alive: true, boom: 0 });
+      x += item.w.length + gap;
+    }
+    return inv;
+  }
+
+  function reset(full = true) {
+    state = {
+      mode: full ? "title" : "play",
+      wave: 0,
+      invaders: newInvaders(0),
+      dir: 1, stepTick: 0, stepEvery: 22,
+      player: Math.floor(COLS / 2), hits: 0, score: 0,
+      shots: [], bombs: [], tick: 0, paused: false,
+      msg: "", msgUntil: 0,
+      unlocked: [],
+    };
+  }
+
+  function typeFact(text) {
+    if (factTimer) clearInterval(factTimer);
+    let i = 0;
+    const prefix = "> DECRYPTED: ";
+    factTimer = setInterval(() => {
+      i += 2;
+      consoleEl.textContent = prefix + text.slice(0, i) + (i < text.length ? "▌" : "");
+      if (i >= text.length) {
+        clearInterval(factTimer);
+        if (state.mode === "play") state.paused = true;
+      }
+    }, 16);
+  }
+
+  addEventListener("keydown", (e) => {
+    if (["ArrowLeft","ArrowRight"," ","Spacebar"].includes(e.key)) e.preventDefault();
+    keys[e.key.toLowerCase()] = true;
+    if (e.key === "Enter") {
+      if (state.mode === "title" || state.mode === "win") { reset(); state.mode = "play"; consoleEl.textContent = ""; }
+    }
+    const isAction = [" ", "spacebar", "arrowleft", "arrowright", "a", "d"].includes(e.key.toLowerCase());
+    if (state.paused && isAction) { state.paused = false; return; }
+    if ((e.key === " " || e.key === "Spacebar") && state.mode === "play") shoot();
+  });
+  addEventListener("keyup", (e) => { keys[e.key.toLowerCase()] = false; });
+
+  addEventListener("touchstart", (e) => {
+    const x = e.touches[0].clientX / innerWidth;
+    if (state.mode !== "play") { reset(); state.mode = "play"; return; }
+    if (state.paused) { state.paused = false; return; }
+    if (x < 0.33) { keys["arrowleft"] = true; }
+    else if (x > 0.66) { keys["arrowright"] = true; }
+    else shoot();
+  });
+  addEventListener("touchend", () => { keys["arrowleft"] = keys["arrowright"] = false; });
+
+  function shoot() {
+    if (state.shots.length < 3) state.shots.push({ x: state.player, y: ROWS - 4 });
+  }
+
+  function update() {
+    const s = state;
+    if (s.paused) return;
+    s.tick++;
+    if (s.mode !== "play") return;
+
+    if (keys["arrowleft"] || keys["a"]) s.player = Math.max(2, s.player - 1);
+    if (keys["arrowright"] || keys["d"]) s.player = Math.min(COLS - 3, s.player + 1);
+
+    s.shots.forEach(sh => sh.y -= 1);
+    s.shots = s.shots.filter(sh => sh.y > 1);
+
+    for (const sh of s.shots) {
+      for (const inv of s.invaders) {
+        if (!inv.alive || inv.boom) continue;
+        if (sh.y === inv.y && sh.x >= inv.x && sh.x < inv.x + inv.word.length) {
+          inv.boom = 6; sh.y = -99;
+          s.score += inv.word.length * 10;
+          s.unlocked.push(inv.word);
+          typeFact(inv.fact);
+        }
+      }
+    }
+    s.shots = s.shots.filter(sh => sh.y > 0);
+    s.invaders.forEach(inv => { if (inv.boom) { inv.boom--; if (!inv.boom) inv.alive = false; } });
+
+    s.stepTick++;
+    const alive = s.invaders.filter(i => i.alive);
+    if (s.stepTick >= Math.max(8, s.stepEvery - s.wave * 4 - (WAVES[s.wave].words.length - alive.length))) {
+      s.stepTick = 0;
+      const minX = Math.min(...alive.map(i => i.x), COLS);
+      const maxX = Math.max(...alive.map(i => i.x + i.word.length), 0);
+      if ((s.dir === 1 && maxX >= COLS - 2) || (s.dir === -1 && minX <= 2)) {
+        s.dir *= -1;
+        alive.forEach(i => i.y += 1);
+      } else {
+        alive.forEach(i => i.x += s.dir);
+      }
+    }
+
+    if (alive.length && s.tick % Math.max(20, 46 - s.wave * 10) === 0) {
+      const src = alive[Math.floor(Math.random() * alive.length)];
+      s.bombs.push({ x: src.x + Math.floor(src.word.length / 2), y: src.y + 1 });
+    }
+    if (s.tick % 2 === 0) s.bombs.forEach(b => b.y += 1);
+
+    for (const b of s.bombs) {
+      if (b.y >= ROWS - 3 && Math.abs(b.x - s.player) <= 2) {
+        b.y = 999; s.hits++;
+        s.msg = "!! HIT !!"; s.msgUntil = s.tick + 20;
+      }
+    }
+    s.bombs = s.bombs.filter(b => b.y < ROWS - 1);
+
+    alive.forEach(i => { if (i.y >= ROWS - 6) i.y = 3; });
+
+    if (!alive.length && s.mode === "play") {
+      if (s.wave < WAVES.length - 1) {
+        s.wave++;
+        s.invaders = newInvaders(s.wave);
+        s.shots = []; s.bombs = [];
+        s.msg = WAVES[s.wave].title; s.msgUntil = s.tick + 60;
+      } else {
+        s.mode = "win";
+        typeFact("Full resume decrypted. linkedin.com/in/yossef-villar, references upon request.");
+      }
+    }
+  }
+
+  function blank() { return Array.from({ length: ROWS }, () => Array(COLS).fill(" ")); }
+  function put(g, x, y, text) {
+    for (let i = 0; i < text.length; i++) {
+      const cx = x + i;
+      if (cx >= 0 && cx < COLS && y >= 0 && y < ROWS) g[y][cx] = text[i];
+    }
+  }
+  function center(g, y, text) { put(g, Math.floor((COLS - text.length) / 2), y, text); }
+
+  function render() {
+    const s = state, g = blank();
+    const hud = `SCORE ${String(s.score).padStart(5,"0")}   HITS TAKEN ${String(s.hits).padStart(2,"0")}   ${WAVES[s.wave].title}`;
+    put(g, 2, 0, hud.slice(0, COLS - 4));
+    put(g, 0, 1, "═".repeat(COLS));
+
+    if (s.mode === "title") {
+      center(g, 6,  "██ RESUME INVADERS ██");
+      center(g, 8,  "YOSSEF SEBASTIAN C. VILLAR");
+      center(g, 9,  "AUTOMATION SPECIALIST // AI AGENTS // n8n");
+      center(g, 12, "his tech stack is descending.");
+      center(g, 13, "shoot it to decrypt the resume.");
+      center(g, 16, "[ PRESS ENTER TO START ]");
+      center(g, 19, "<- -> move   SPACE shoot");
+    } else if (s.mode === "win") {
+      center(g, 5,  "██ RESUME FULLY DECRYPTED ██");
+      center(g, 8,  "YOSSEF SEBASTIAN C. VILLAR");
+      center(g, 9,  "Automation Specialist | AI Agents | n8n Developer");
+      center(g, 11, "10+ yrs · PHP/Laravel · n8n · AI agents · APIs");
+      center(g, 13, "linkedin.com/in/yossef-villar");
+      center(g, 14, "sef.sebastian@gmail.com");
+      center(g, 17, `FINAL SCORE: ${s.score}   HITS TAKEN: ${s.hits}`);
+      center(g, 19, "[ ENTER: play again ]");
+    } else {
+      for (const inv of s.invaders) {
+        if (!inv.alive) continue;
+        put(g, inv.x, inv.y, inv.boom ? "*".repeat(inv.word.length) : inv.word);
+      }
+      s.shots.forEach(sh => put(g, sh.x, sh.y, "|"));
+      s.bombs.forEach(b => put(g, b.x, b.y, ":"));
+      put(g, s.player - 2, ROWS - 3, "/-^-\\");
+      put(g, 0, ROWS - 1, "▀".repeat(COLS));
+      if (s.tick < s.msgUntil) center(g, Math.floor(ROWS / 2), s.msg);
+      if (s.paused && Math.floor(Date.now() / 600) % 2 === 0) {
+        center(g, ROWS - 5, "[ INTEL DECRYPTED - SPACE OR MOVE TO CONTINUE ]");
+      }
+    }
+
+    screenEl.textContent = g.map(r => r.join("")).join("\n");
+  }
+
+  reset();
+  setInterval(() => { update(); render(); }, 50);
+})();
+</script>
+</body>
+</html>
